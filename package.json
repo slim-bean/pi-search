@@ -1,6 +1,6 @@
 {
   "name": "pi-search",
-  "version": "0.10.0",
+  "version": "0.10.1",
   "description": "Pluggable web search + readable web fetch tools for the pi coding agent.",
   "type": "module",
   "license": "MIT",
@@ -17,7 +17,7 @@
   },
   "devDependencies": {
     "@types/jsdom": "^30.0.0",
-    "@types/node": "^26.6.6",
+    "@types/node": "^26.6.11",
     "@types/turndown": "^5.0.6",
     "tsx": "^4.20.0",
     "typescript": "^7.0.2"
