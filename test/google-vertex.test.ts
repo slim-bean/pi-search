@@ -9,6 +9,7 @@ import {
   decodeAdcConfig,
   googleVertexProvider,
 } from "../src/search/providers/google-vertex";
+import { getKeySource } from "../src/search/keySource";
 
 function withEnv(vars: Record<string, string | undefined>, fn: () => Promise<void> | void) {
   const prev: Record<string, string | undefined> = {};
@@ -137,6 +138,7 @@ test("resolveKey supports Pi provider env ADC, Express API key, and env fallback
           assert.deepEqual(decodeAdcConfig(resolved), {
             project: "gcloud-proj",
             location: "global",
+            gcloudConfigDir: gcloudDir,
           });
         },
       );
@@ -278,4 +280,80 @@ test("search uses gcloud auth print-access-token when no ADC file is present and
     clearVertexTokenCache();
     rmSync(binDir, { recursive: true, force: true });
   }
+});
+
+test("ADC fallback to gcloud login only runs for default ADC and passes CLOUDSDK_CONFIG", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "pi-search-fallback-"));
+  const badAdcPath = join(dir, "bad-adc.json");
+  const gcloudConfigDir = join(dir, "gcloud-cfg");
+  writeFileSync(
+    badAdcPath,
+    JSON.stringify({
+      type: "authorized_user",
+      client_id: "cid",
+      client_secret: "csec",
+      refresh_token: "expired",
+    }),
+  );
+  const fakeGcloud = join(dir, "gcloud");
+  writeFileSync(
+    fakeGcloud,
+    `#!/bin/sh\nif [ "$1" = "auth" ] && [ "$2" = "print-access-token" ]; then\n  echo "fallback-token:$CLOUDSDK_CONFIG"\n  exit 0\nfi\nexit 1\n`,
+  );
+  chmodSync(fakeGcloud, 0o755);
+
+  const origFetch = globalThis.fetch;
+  clearVertexTokenCache();
+  try {
+    let seenAuth = "";
+    globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      if (url === "https://oauth2.googleapis.com/token") {
+        return new Response("invalid_grant", { status: 400 });
+      }
+      seenAuth = ((init?.headers ?? {}) as Record<string, string>).authorization ?? "";
+      return new Response(
+        JSON.stringify({ candidates: [{ content: { parts: [{ text: "Recovered." }] } }] }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      );
+    }) as typeof fetch;
+
+    await withEnv({ PATH: `${dir}${delimiter}${process.env.PATH ?? ""}` }, async () => {
+      // Explicit GOOGLE_APPLICATION_CREDENTIALS (allowGcloudFallback omitted) must fail instead of switching identity.
+      const explicitKey = `vertex-adc:${JSON.stringify({
+        project: "my-proj",
+        location: "global",
+        credentialsPath: badAdcPath,
+        gcloudConfigDir,
+      })}`;
+      await assert.rejects(
+        () => googleVertexProvider.search("q", {}, explicitKey, undefined),
+        /Google ADC token refresh HTTP 400/,
+      );
+
+      // Default ADC (allowGcloudFallback: true) falls back to gcloud auth print-access-token with CLOUDSDK_CONFIG.
+      const defaultKey = `vertex-adc:${JSON.stringify({
+        project: "my-proj",
+        location: "global",
+        credentialsPath: badAdcPath,
+        gcloudConfigDir,
+        allowGcloudFallback: true,
+      })}`;
+      const res = await googleVertexProvider.search("q", {}, defaultKey, undefined);
+      assert.equal(res.answer, "Recovered.");
+      assert.equal(seenAuth, `Bearer fallback-token:${gcloudConfigDir}`);
+    });
+  } finally {
+    globalThis.fetch = origFetch;
+    clearVertexTokenCache();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("decodeAdcConfig ignores malformed values and keySource normalizes hyphens", async () => {
+  assert.equal(decodeAdcConfig("vertex-adc:not-json"), undefined);
+  assert.equal(decodeAdcConfig("vertex-adc:{}"), undefined);
+  await withEnv({ PI_SEARCH_KEY_PROVIDER_GOOGLE_VERTEX: "custom-vertex-key" }, () => {
+    assert.equal(getKeySource("google-vertex"), "custom-vertex-key");
+  });
 });

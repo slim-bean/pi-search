@@ -22,6 +22,10 @@ export interface VertexAdcConfig {
   location: string;
   /** Path to ADC JSON file, or omitted when using `gcloud auth login` credentials. */
   credentialsPath?: string;
+  /** Explicit CLOUDSDK_CONFIG directory when configured outside process.env. */
+  gcloudConfigDir?: string;
+  /** Allow falling back to `gcloud auth login` when the default ADC file fails. */
+  allowGcloudFallback?: boolean;
 }
 
 interface CachedToken {
@@ -51,7 +55,23 @@ function encodeAdcConfig(config: VertexAdcConfig): string {
 
 export function decodeAdcConfig(key: string): VertexAdcConfig | undefined {
   if (!key.startsWith(ADC_PREFIX)) return undefined;
-  return JSON.parse(key.slice(ADC_PREFIX.length)) as VertexAdcConfig;
+  try {
+    const parsed = JSON.parse(key.slice(ADC_PREFIX.length)) as Partial<VertexAdcConfig> | null;
+    if (!parsed || typeof parsed.project !== "string" || typeof parsed.location !== "string") {
+      return undefined;
+    }
+    return {
+      project: parsed.project,
+      location: parsed.location,
+      ...(typeof parsed.credentialsPath === "string" ? { credentialsPath: parsed.credentialsPath } : {}),
+      ...(typeof parsed.gcloudConfigDir === "string" ? { gcloudConfigDir: parsed.gcloudConfigDir } : {}),
+      ...(typeof parsed.allowGcloudFallback === "boolean"
+        ? { allowGcloudFallback: parsed.allowGcloudFallback }
+        : {}),
+    };
+  } catch {
+    return undefined;
+  }
 }
 
 /** Build the Vertex AI generateContent URL for Express mode or ADC mode. */
@@ -81,11 +101,12 @@ function firstTrimmed(...values: Array<string | undefined>): string | undefined 
   return undefined;
 }
 
+function getExplicitGcloudConfigDir(providerEnv?: Record<string, string>): string | undefined {
+  return firstTrimmed(providerEnv?.CLOUDSDK_CONFIG, envKey("CLOUDSDK_CONFIG"));
+}
+
 function getGcloudConfigDir(providerEnv?: Record<string, string>): string {
-  return (
-    firstTrimmed(providerEnv?.CLOUDSDK_CONFIG, envKey("CLOUDSDK_CONFIG")) ??
-    join(homedir(), ".config", "gcloud")
-  );
+  return getExplicitGcloudConfigDir(providerEnv) ?? join(homedir(), ".config", "gcloud");
 }
 
 async function resolveProviderAuth(
@@ -193,19 +214,27 @@ async function getAdcAccessToken(
 }
 
 async function getGcloudLoginToken(
+  gcloudConfigDir: string | undefined,
   signal: AbortSignal | undefined,
 ): Promise<{ accessToken: string; quotaProjectId?: string }> {
-  const cached = tokenCache.get(GCLOUD_LOGIN_CACHE_KEY);
+  const cacheKey = gcloudConfigDir ? `${GCLOUD_LOGIN_CACHE_KEY}:${gcloudConfigDir}` : GCLOUD_LOGIN_CACHE_KEY;
+  const cached = tokenCache.get(cacheKey);
   if (cached && Date.now() < cached.expiresAt - TOKEN_REFRESH_MARGIN_MS) {
     return { accessToken: cached.accessToken };
   }
 
-  const { stdout } = await execFileAsync("gcloud", ["auth", "print-access-token"], { signal });
+  const execEnv = gcloudConfigDir
+    ? { ...process.env, CLOUDSDK_CONFIG: gcloudConfigDir }
+    : process.env;
+  const { stdout } = await execFileAsync("gcloud", ["auth", "print-access-token"], {
+    env: execEnv,
+    signal,
+  });
   const accessToken = stdout.trim();
   if (!accessToken) {
     throw new Error("gcloud auth print-access-token did not return an access token.");
   }
-  tokenCache.set(GCLOUD_LOGIN_CACHE_KEY, {
+  tokenCache.set(cacheKey, {
     accessToken,
     expiresAt: Date.now() + GCLOUD_TOKEN_TTL_MS,
   });
@@ -217,14 +246,14 @@ async function getVertexAccessToken(
   signal: AbortSignal | undefined,
 ): Promise<{ accessToken: string; quotaProjectId?: string }> {
   if (!adc.credentialsPath) {
-    return getGcloudLoginToken(signal);
+    return getGcloudLoginToken(adc.gcloudConfigDir, signal);
   }
   try {
     return await getAdcAccessToken(adc.credentialsPath, signal);
   } catch (adcError) {
-    if (signal?.aborted) throw adcError;
+    if (signal?.aborted || !adc.allowGcloudFallback) throw adcError;
     try {
-      return await getGcloudLoginToken(signal);
+      return await getGcloudLoginToken(adc.gcloudConfigDir, signal);
     } catch {
       throw adcError;
     }
@@ -274,14 +303,25 @@ export const googleVertexProvider: SearchProvider = {
       providerEnv?.GOOGLE_APPLICATION_CREDENTIALS,
       envKey("GOOGLE_APPLICATION_CREDENTIALS"),
     );
+    const explicitGcloudDir = getExplicitGcloudConfigDir(providerEnv);
     const gcloudDir = getGcloudConfigDir(providerEnv);
     const adcPath = explicitAdcPath ?? join(gcloudDir, "application_default_credentials.json");
 
     if (existsSync(adcPath)) {
-      return encodeAdcConfig({ project, location, credentialsPath: adcPath });
+      return encodeAdcConfig({
+        project,
+        location,
+        credentialsPath: adcPath,
+        ...(explicitGcloudDir ? { gcloudConfigDir: explicitGcloudDir } : {}),
+        ...(!explicitAdcPath ? { allowGcloudFallback: true } : {}),
+      });
     }
     if (!explicitAdcPath && existsSync(join(gcloudDir, "credentials.db"))) {
-      return encodeAdcConfig({ project, location });
+      return encodeAdcConfig({
+        project,
+        location,
+        ...(explicitGcloudDir ? { gcloudConfigDir: explicitGcloudDir } : {}),
+      });
     }
 
     return undefined;
