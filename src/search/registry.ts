@@ -3,6 +3,7 @@ import type { SearchProvider } from "./types";
 import { anthropicProvider } from "./providers/anthropic";
 import { openaiProvider } from "./providers/openai";
 import { geminiProvider } from "./providers/gemini";
+import { googleVertexProvider } from "./providers/google-vertex";
 import { tavilyProvider } from "./providers/tavily";
 import { braveProvider } from "./providers/brave";
 import { exaProvider } from "./providers/exa";
@@ -16,6 +17,7 @@ export const PROVIDERS: SearchProvider[] = [
   anthropicProvider,
   openaiProvider,
   geminiProvider,
+  googleVertexProvider,
   tavilyProvider,
   braveProvider,
   exaProvider,

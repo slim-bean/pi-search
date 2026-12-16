@@ -33,7 +33,7 @@ export function setKeySource(piProvider: string, sourceId: string | undefined): 
 export function getKeySource(piProvider: string): string | undefined {
   const runtime = runtimeOverrides.get(piProvider);
   if (runtime) return runtime;
-  const envName = `PI_SEARCH_KEY_PROVIDER_${piProvider.toUpperCase()}`;
+  const envName = `PI_SEARCH_KEY_PROVIDER_${piProvider.toUpperCase().replace(/-/g, "_")}`;
   const value = process.env[envName];
   const trimmed = value?.trim();
   return trimmed || undefined;

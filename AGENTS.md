@@ -66,12 +66,14 @@ optional paginated screenshot), and `web_fetch_screenshot` (frozen capture segme
 
 ## Conventions
 
-- Foundation providers (`anthropic`, `openai`, `gemini`) resolve keys via
-  `foundationKey(ctx, piProviderName, ...envFallback)` so they reuse the user's
-  existing pi credentials, and declare `piProvider` (the pi provider id backing
-  them) so `/search-key` can target them. API providers (`tavily`, `brave`,
-  `exa`) use `envKey(...)` as their configured fallback. Session keys override
-  either path in the registry, without changing pi model credentials.
+- Foundation providers (`anthropic`, `openai`, `gemini`, `google-vertex`) resolve
+  keys via `foundationKey(ctx, piProviderName, ...envFallback)` (or, for
+  `google-vertex`, Pi's provider credentials/env plus Vertex AI Express API key,
+  ADC, or `gcloud auth login`) so they reuse the user's existing pi credentials,
+  and declare `piProvider` (the pi provider id backing them) so `/search-key` can
+  target them. API providers (`tavily`, `brave`, `exa`) use `envKey(...)` as their
+  configured fallback. Session keys override either path in the registry, without
+  changing pi model credentials.
 - Credential inspection supports legacy authStorage and current ModelRegistry
   methods. If credential type cannot be established, fall back to explicit env keys
   rather than forwarding an unknown token. Current `/search-key` candidates are
