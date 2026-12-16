@@ -25,6 +25,7 @@ Search is pluggable. Two kinds of provider:
 | `anthropic` | foundation (`web_search_20250305`) | pi-configured Anthropic key, or `ANTHROPIC_API_KEY` |
 | `openai` | foundation (Responses `web_search`) | pi-configured OpenAI key, or `OPENAI_API_KEY` |
 | `gemini` | foundation (Google Search grounding) | pi-configured Google key, or `GEMINI_API_KEY` / `GOOGLE_API_KEY` |
+| `google-vertex` | foundation (Vertex AI Search grounding) | pi-configured `google-vertex` credentials (API key, ADC, or `gcloud auth login` with `GOOGLE_CLOUD_PROJECT` and `GOOGLE_CLOUD_LOCATION`), or `GOOGLE_CLOUD_API_KEY` |
 | `tavily` | dedicated search API | `TAVILY_API_KEY` |
 | `brave` | dedicated search API | `BRAVE_API_KEY` |
 | `exa` | dedicated search API | `EXA_API_KEY` |

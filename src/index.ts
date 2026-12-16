@@ -63,7 +63,7 @@ export default function (pi: ExtensionAPI) {
   });
 
   pi.registerFlag("search-provider", {
-    description: "Web search provider id (auto|anthropic|openai|gemini|tavily|brave|exa)",
+    description: "Web search provider id (auto|anthropic|openai|gemini|google-vertex|tavily|brave|exa)",
     type: "string",
   });
 
