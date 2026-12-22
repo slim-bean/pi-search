@@ -362,6 +362,12 @@ Chrome installation, `PI_ROOT` for a nonstandard pi install, and optionally
 The shared-browser live test is in `../pi-assistant/test/live.ts`; it uses an isolated
 profile and synthetic pages (no model calls or personal accounts).
 
+The lockfile includes parse5 and parse5-parser-stream 8.1.1 for the
+[malformed-surrogate parsing fix](https://github.com/advisories/GHSA-wp8c-jm64-5g84).
+Mocked browser-gateway extraction tests preserve malformed UTF-16 through JSON,
+check following content/code/links, and exercise formatting repair and deep DOM
+stacks. These parser checks do not require a live browser or provider.
+
 ### Adding a provider
 
 Implement the `SearchProvider` interface in `src/search/providers/` and add it
