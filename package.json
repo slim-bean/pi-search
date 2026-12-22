@@ -1,6 +1,6 @@
 {
   "name": "pi-search",
-  "version": "0.10.2",
+  "version": "0.10.3",
   "description": "Pluggable web search + readable web fetch tools for the pi coding agent.",
   "type": "module",
   "license": "MIT",
